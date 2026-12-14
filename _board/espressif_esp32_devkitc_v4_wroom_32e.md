@@ -1,27 +1,147 @@
----
-layout: download
-board_id: "espressif_esp32_devkitc_v4_wroom_32e"
-title: "ESP32-DevKitC-V4-WROOM-32E Download"
-name: "ESP32-DevKitC-V4-WROOM-32E"
-manufacturer: "Espressif"
-board_url:
- - "https://www.adafruit.com/product/3269"
- - "https://docs.espressif.com/projects/esp-idf/en/latest/esp32/hw-reference/esp32/get-started-devkitc.html"
-board_image: "espressif_esp32_devkitc_v4_wroom_32e.jpg"
-date_added: 2024-02-06
-family: esp32
-features:
-  - Wi-Fi
-  - Bluetooth/BTLE
-  - Breadboard-Friendly
----
-
-The ESP8266 started a small revolution by bringing WiFi to a small and cheap package that also had enough processing power and enough pins to get small things done. Now get ready to take your bite-sized WiFi capabilities to the next level with the **ESP32 Development Board!**
-
-The development board breaks out all the module’s pins to 0.1″ headers and provides a CP2102 USB-TTL serial adapter, programming and reset buttons, and a power regulator to supply the ESP32 with a stable 3.3 V. Espressif doubled-down on the CPU resources for the ESP32 with a dual core, running at 160MHz and tons more pins and peripherals.
-
-Color of PCB may vary. Note that is is exactly large enough to cover both sides of a solderless breadboard with no left-over pins, so if you want to use with a solderless breadboard, use two side-by-side!
-
-## Purchase
-
-* [Adafruit](https://www.adafruit.com/product/3269)
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+ 
+// LCD
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+ 
+// ESP32 Pins
+const int TRIG = 5;
+const int ECHO = 18;
+const int RAIN_D0 = 34;
+const int RAIN_A0 = 33;
+const int PH_PIN = 4;
+const int BUZZER = 19;
+ 
+// Water level threshold
+const float MAX_DISTANCE = 20.0;
+ 
+float distance;
+int rainDigital;
+int rainAnalog;
+int phRaw;
+float phVoltage;
+ 
+void setup() {
+ 
+  Serial.begin(115200);
+ 
+  // LCD
+  Wire.begin(21, 22);
+  lcd.init();
+  lcd.backlight();
+ 
+  // Ultrasonic
+  pinMode(TRIG, OUTPUT);
+  pinMode(ECHO, INPUT);
+ 
+  // Rain sensor
+  pinMode(RAIN_D0, INPUT);
+ 
+  // pH sensor
+  pinMode(PH_PIN, INPUT);
+ 
+  // Buzzer
+  pinMode(BUZZER, OUTPUT);
+  digitalWrite(BUZZER, LOW);
+ 
+  lcd.setCursor(0, 0);
+  lcd.print("Water Monitoring");
+ 
+  lcd.setCursor(0, 1);
+  lcd.print("System Starting");
+ 
+  delay(2000);
+  lcd.clear();
+}
+ 
+void loop() {
+ 
+  // 1. Ultrasonic Sensor
+  digitalWrite(TRIG, LOW);
+  delayMicroseconds(2);
+ 
+  digitalWrite(TRIG, HIGH);
+  delayMicroseconds(10);
+ 
+  digitalWrite(TRIG, LOW);
+ 
+  long duration = pulseIn(ECHO, HIGH, 30000);
+ 
+  if (duration > 0) {
+    distance = duration * 0.0343 / 2;
+  } else {
+    distance = -1;
+  }
+ 
+  // 2. Rain Sensor
+  rainDigital = digitalRead(RAIN_D0);
+  rainAnalog = analogRead(RAIN_A0);
+ 
+  // 3. pH Sensor
+  phRaw = analogRead(PH_PIN);
+  phVoltage = phRaw * 3.3 / 4095.0;
+ 
+  // Rain detection
+  // LOW usually means rain detected
+  bool rainDetected = (rainDigital == LOW);
+ 
+  // Water level warning
+  bool lowWater =
+    (distance > MAX_DISTANCE || distance < 0);
+ 
+  // 4. Buzzer Alarm
+  if (rainDetected || lowWater) {
+    digitalWrite(BUZZER, HIGH);
+  } else {
+    digitalWrite(BUZZER, LOW);
+  }
+ 
+  // 5. LCD Display
+  lcd.clear();
+ 
+  lcd.setCursor(0, 0);
+ 
+  if (distance >= 0) {
+    lcd.print("Distance:");
+    lcd.print(distance, 1);
+    lcd.print("cm");
+  } else {
+    lcd.print("Distance: Error");
+  }
+ 
+  lcd.setCursor(0, 1);
+ 
+  if (rainDetected) {
+    lcd.print("Rain: DETECTED");
+  } else {
+    lcd.print("Rain: NOT FOUND");
+  }
+ 
+  // 6. Serial Monitor
+  Serial.println("==================");
+ 
+  Serial.print("Water Distance: ");
+  Serial.print(distance);
+  Serial.println(" cm");
+ 
+  Serial.print("Rain Digital: ");
+  Serial.println(rainDigital);
+ 
+  Serial.print("Rain Analog: ");
+  Serial.println(rainAnalog);
+ 
+  Serial.print("pH Raw Value: ");
+  Serial.println(phRaw);
+ 
+  Serial.print("pH Voltage: ");
+  Serial.print(phVoltage);
+  Serial.println(" V");
+ 
+  Serial.print("Rain Status: ");
+  Serial.println(rainDetected ? "DETECTED" : "NOT DETECTED");
+ 
+  Serial.print("Water Status: ");
+  Serial.println(lowWater ? "LOW / ERROR" : "NORMAL");
+ 
+  delay(1000);
+}
